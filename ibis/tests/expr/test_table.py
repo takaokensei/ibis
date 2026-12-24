@@ -1983,6 +1983,12 @@ def test_memtable_from_mapping_of_pyarrow_selects_columns(kwargs):
             id="timestamp-null",
         ),
         param(
+            [datetime.timedelta(days=1), None],
+            "interval('us')",
+            [datetime.timedelta(days=1), None],
+            id="timedelta-null",
+        ),
+        param(
             [decimal.Decimal("1.1"), decimal.Decimal("22.22")],
             "decimal(4, 2)",
             [decimal.Decimal("1.10"), decimal.Decimal("22.22")],
