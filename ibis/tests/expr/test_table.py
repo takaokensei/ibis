@@ -1949,15 +1949,20 @@ def test_memtable_from_mapping_of_pyarrow_selects_columns(kwargs):
     ("values", "dtype", "expected"),
     [
         param([1, 2], "int64", [1, 2], id="int"),
-        param([1, None], "float64", [1.0, None], id="int-null"),
+        param([1, None], "int64", [1, None], id="int-null"),
         # 2**60 + 1 isn't representable as a float64
         param([2**60 + 1, 1], "int64", [2**60 + 1, 1], id="big-int"),
-        param([2**60 + 1, None], "float64", [float(2**60), None], id="big-int-null"),
+        param([2**60 + 1, None], "int64", [2**60 + 1, None], id="big-int-null"),
         param([1, 2.5], "float64", [1.0, 2.5], id="int-float"),
         param([1.5, None], "float64", [1.5, None], id="float-null"),
-        param([1.5, float("nan")], "float64", [1.5, None], id="float-nan"),
-        param([1.5, float("nan"), None], "float64", [1.5, None, None], id="nan-null"),
-        param([float("nan")], "float64", [None], id="all-nan"),
+        param([1.5, float("nan")], "float64", [1.5, float("nan")], id="float-nan"),
+        param(
+            [1.5, float("nan"), None],
+            "float64",
+            [1.5, float("nan"), None],
+            id="nan-null",
+        ),
+        param([float("nan")], "float64", [float("nan")], id="all-nan"),
         param([float("inf")], "float64", [float("inf")], id="inf"),
         param([True, False], "boolean", [True, False], id="bool"),
         param([True, None], "boolean", [True, None], id="bool-null"),
@@ -1973,7 +1978,7 @@ def test_memtable_from_mapping_of_pyarrow_selects_columns(kwargs):
         ),
         param(
             [datetime.datetime(2024, 1, 1, 2), None],
-            "timestamp",
+            "timestamp(6)",
             [datetime.datetime(2024, 1, 1, 2), None],
             id="timestamp-null",
         ),
@@ -1993,7 +1998,9 @@ def test_memtable_from_mapping_of_lists(values, dtype, expected):
 
     t = ibis.memtable({"x": values})
     assert t.schema() == ibis.schema({"x": dtype})
-    assert t.op().data.to_pyarrow(t.schema()).to_pydict() == {"x": expected}
+    result = t.op().data.to_pyarrow(t.schema()).to_pydict()
+    # NaN isn't equal to itself, so compare the representation
+    assert repr(result) == repr({"x": expected})
 
 
 @pytest.mark.parametrize(
@@ -2033,7 +2040,7 @@ def test_memtable_from_mapping_of_lists_with_schema_lossy():
     ("data", "columns", "expected"),
     [
         param({"a": [1, 2], "b": 3}, None, {"a": [1, 2], "b": [3, 3]}, id="scalar"),
-        param({"a": (1, None)}, None, {"a": [1.0, None]}, id="tuple"),
+        param({"a": (1, None)}, None, {"a": [1, None]}, id="tuple"),
         param({"a": range(2)}, None, {"a": [0, 1]}, id="range"),
         param({0: [1], 1: [2]}, None, {"col0": [1], "col1": [2]}, id="int-names"),
         param({"a": [1], "b": [2]}, ["b"], {"b": [2]}, id="columns"),
@@ -2047,6 +2054,13 @@ def test_memtable_from_python_data(data, columns, expected):
 
     t = ibis.memtable(data, columns=columns)
     assert t.op().data.to_pyarrow(t.schema()).to_pydict() == expected
+
+
+def test_memtable_from_mapping_with_values_pyarrow_cannot_convert():
+    pd = pytest.importorskip("pandas")
+
+    t = ibis.memtable({"a": [pd.Timestamp("2024-01-01"), pd.NaT]})
+    assert t.schema() == ibis.schema({"a": "timestamp"})
 
 
 def test_memtable_from_mapping_of_lists_with_different_lengths():

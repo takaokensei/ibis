@@ -485,12 +485,21 @@ def _memtable(
         if isinstance(data, Mapping) and data:
             selected = {name: data.get(name) for name in names or data}
             if all(
-                isinstance(name, str) and isinstance(col, (pa.Array, pa.ChunkedArray))
+                isinstance(name, str)
+                and (
+                    isinstance(col, (pa.Array, pa.ChunkedArray))
+                    or (schema is None and isinstance(col, (list, tuple)) and col)
+                )
                 for name, col in selected.items()
             ):
                 # pandas can't tell NaN from null, and turns nullable integers
-                # into floats, so keep pyarrow data in pyarrow
-                return _memtable(pa.table(selected), schema=schema)
+                # into floats, so use pyarrow for the data it can convert
+                try:
+                    table = pa.table(selected)
+                except (pa.ArrowException, TypeError, ValueError, OverflowError):
+                    pass
+                else:
+                    return _memtable(table, schema=schema)
 
         data = pd.DataFrame(data, columns=names)
     return _memtable(data, columns=columns, schema=schema)
