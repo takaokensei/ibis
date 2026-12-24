@@ -1930,6 +1930,43 @@ def test_memtable_from_mapping_of_pyarrow(make):
     assert result["i"].to_pylist() == ints
 
 
+def test_memtable_from_mapping_of_lists():
+    pytest.importorskip("pyarrow")
+
+    # not representable as a float64
+    ints = (2**60 + 1, None, 3)
+    t = ibis.memtable({"f": [1.0, float("nan"), None], "i": ints})
+    assert t.schema() == ibis.schema({"f": "float64", "i": "int64"})
+
+    result = t.op().data.to_pyarrow(t.schema())
+    assert result["f"].is_null().to_pylist() == [False, False, True]
+    assert result["i"].to_pylist() == list(ints)
+
+
+@pytest.mark.parametrize(
+    ("data", "kwargs", "schema"),
+    [
+        ({"a": [1, 2], "b": 3}, {}, {"a": "int64", "b": "int64"}),
+        ({"a": []}, {}, {"a": "float64"}),
+        ({"a": [1, 2]}, {"schema": {"a": "int8"}}, {"a": "int8"}),
+    ],
+    ids=["scalar", "empty", "schema"],
+)
+def test_memtable_from_mapping_falls_back_to_pandas(data, kwargs, schema):
+    pytest.importorskip("pyarrow")
+
+    t = ibis.memtable(data, **kwargs)
+    assert t.schema() == ibis.schema(schema)
+    assert t.op().data.to_pyarrow(t.schema()).num_rows == len(data["a"])
+
+
+def test_memtable_from_mapping_with_values_pyarrow_cannot_convert():
+    pd = pytest.importorskip("pandas")
+
+    t = ibis.memtable({"a": [pd.Timestamp("2024-01-01"), pd.NaT]})
+    assert t.schema() == ibis.schema({"a": "timestamp"})
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [{"columns": ["b"]}, {"schema": {"b": "int64"}}],
